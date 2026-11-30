@@ -23,6 +23,8 @@ from source.tools.SelectArea import SelectArea
 from source.tools.Ritm import Ritm
 from source.tools.PlaceAnnPoint import PlaceAnnPoint
 from source.tools.MoveRegion import MoveRegion
+from source.tools.ChainRuler import ChainRuler
+from source.tools.Transect import Transect
 
 from PyQt5.QtCore import Qt, QObject, QPointF, QRectF, QFileInfo, QDir, pyqtSlot, pyqtSignal, QT_VERSION_STR
 
@@ -87,6 +89,9 @@ class Tools(QObject):
             "ROWS": Rows(self.viewerplus),
             # the positive/negative points of the Move Region tool are corrections made by the RITM tool
             "MOVEREGION": MoveRegion(self.viewerplus, ritm),
+            # Round 17: the Ruler (distances from click to click) and the rugosity transects
+            "CHAINRULER": ChainRuler(self.viewerplus),
+            "TRANSECT": Transect(self.viewerplus),
         }
         if self.SAM_is_available:   #just if SAM is available
             self.tools["SAM"] = Sam(self.viewerplus, self.pick_points)
@@ -122,6 +127,8 @@ class Tools(QObject):
         self.tools["WATERSHED"].reset()
         self.tools["ROWS"].reset()
         self.tools["MOVEREGION"].reset()
+        self.tools["CHAINRULER"].reset()
+        self.tools["TRANSECT"].reset()
         if self.SAM_is_available:
             self.tools["SAM"].reset()
             self.tools["SAMINTERACTIVE"].reset()
@@ -137,6 +144,13 @@ class Tools(QObject):
             self.viewerplus.bricksWidget.close()
         self.viewerplus.bricksWidget = None
 
+
+    def mapChanged(self):
+        """The viewer shows another map (or none): the Ruler and the transect tool drop or redraw their marks."""
+        tools = getattr(self, "tools", None) or {}
+        for name in ("CHAINRULER", "TRANSECT"):
+            if name in tools:
+                tools[name].mapChanged()
 
     def enableSAM(self):
         if self.SAM_is_available:

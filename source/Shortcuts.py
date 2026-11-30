@@ -74,7 +74,7 @@ ACTIONS = [
     ("tool_editborder", "Tools", "Edit region border", "6", COMMAND),
     ("tool_cut", "Tools", "Cut region", "7", COMMAND),
     ("tool_crack", "Tools", "Create crack", "8", COMMAND),
-    ("tool_ruler", "Tools", "Measure tool (ruler)", "9", COMMAND),
+    ("tool_ruler", "Tools", "Measure and set pixel size", "9", COMMAND),
     ("classifier", "Tools", "Fully automatic segmentation (classifier)", "0", COMMAND),
     ("tool_moveregion", "Tools", "Move region", "", COMMAND),
     ("tool_point", "Tools", "Place annotation point", "", COMMAND),
@@ -82,6 +82,8 @@ ACTIONS = [
     ("tool_saminteractive", "Tools", "SAM: positive / negative clicks in an area", "", COMMAND),
     ("tool_sam", "Tools", "SAM: all instances in an area", "", COMMAND),
     ("tool_match", "Tools", "Edit matches", "", COMMAND),
+    ("tool_chainruler", "Tools", "Ruler (distances from click to click)", "", COMMAND),
+    ("tool_transect", "Tools", "Rugosity transect", "", COMMAND),
 
     ("confirm", "Confirm and cancel", "Confirm the operation of the tool", "Space", FIXED),
     ("cancel", "Confirm and cancel", "Cancel the operation of the tool", "Esc", FIXED),

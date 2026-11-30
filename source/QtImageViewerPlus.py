@@ -298,6 +298,9 @@ class QtImageViewerPlus(QtImageViewer):
         self.px_to_mm = image.pixelSize()
         self.setChannel(image.channels[channel_idx])
 
+        # the Ruler and the rugosity transect tool follow the map
+        self.tools.mapChanged()
+
         self.activeImageChanged.emit(self.image)
         self.activated.emit()
 
@@ -406,6 +409,9 @@ class QtImageViewerPlus(QtImageViewer):
         
         # no project is set
         self.project = None
+
+        # the marks of the Ruler and of the rugosity transect tool belonged to the old map
+        self.tools.mapChanged()
 
     def setupScaleBar(self):
 
@@ -855,7 +861,7 @@ class QtImageViewerPlus(QtImageViewer):
 
         self.tools.setTool(tool)
 
-        if tool in ["FREEHAND", "RULER", "FOURCLICKS", "PLACEANNPOINT", "ASSIGN"] or (tool in ["CUT", "EDITBORDER", "RITM"] and len(self.selected_blobs) > 1):
+        if tool in ["FREEHAND", "RULER", "CHAINRULER", "TRANSECT", "FOURCLICKS", "PLACEANNPOINT", "ASSIGN"] or (tool in ["CUT", "EDITBORDER", "RITM"] and len(self.selected_blobs) > 1):
             self.resetSelection()
 
         if tool == "RITM" or tool == "SAMINTERACTIVE" or tool == "WATERSHED":
@@ -863,7 +869,7 @@ class QtImageViewerPlus(QtImageViewer):
         else:
             self.setContextMenuPolicy(Qt.CustomContextMenu)
 
-        if tool == "SELECTPOINTS" or tool == "SELECTAREA" or tool == "RITM" or tool == "RULER":
+        if tool in ["SELECTPOINTS", "SELECTAREA", "RITM", "RULER", "CHAINRULER", "TRANSECT"]:
             QApplication.setOverrideCursor(Qt.CrossCursor)
 
         if tool == "MOVEREGION":
@@ -932,7 +938,7 @@ class QtImageViewerPlus(QtImageViewer):
 
         self.logfile.info("[SELECTION][DOUBLE-CLICK] Selection starts..")
 
-        if self.tools.tool in ["RULER"]:
+        if self.tools.tool in ["RULER", "CHAINRULER", "TRANSECT"]:
             return
 
         if not (Qt.ShiftModifier & QApplication.queryKeyboardModifiers()):
@@ -1051,7 +1057,7 @@ class QtImageViewerPlus(QtImageViewer):
 
             if mods & Qt.ShiftModifier and (self.tools.tool in ["WATERSHED", "FREEHAND", "EDITBORDER", "CUT",\
                 "ASSIGN", "RULER", "FOURCLICKS", "RITM", "MATCH", "PLACEANNPOINT", "SAM", "SAMINTERACTIVE",
-                "MOVEREGION"]):
+                "MOVEREGION", "CHAINRULER", "TRANSECT"]):
                 self.tools.leftPressed(x, y, mods)
 
             elif mods & Qt.AltModifier and self.tools.tool == "WATERSHED":
@@ -2067,6 +2073,12 @@ class QtImageViewerPlus(QtImageViewer):
 
         if self.tools.tool == "MOVEREGION" and self.tools.tools["MOVEREGION"].hasPoints():
             self.tools.tools["MOVEREGION"].undo_click()
+            return
+
+        # the Ruler and the rugosity transect: the last point (they change no region)
+        if self.tools.tool in ["CHAINRULER", "TRANSECT"]:
+            if self.tools.tools[self.tools.tool].hasPoints():
+                self.tools.tools[self.tools.tool].undo_click()
             return
 
         if self.tools.tool == "SAMINTERACTIVE" and self.tools.tools["SAMINTERACTIVE"].hasPoints():

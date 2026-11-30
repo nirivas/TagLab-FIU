@@ -402,6 +402,10 @@ def createTransformedImage(image, suffix, M, width, height, crs, transform, px_s
     from source import Georeference
     dropped = (PLOT_METRICS_KEY, Georeference.KEY, Georeference.GRID_KEY)
     metadata = {key: value for key, value in (image.metadata or {}).items() if key not in dropped}
+    # the rugosity transects follow the map (their values are computed again from the new DEM)
+    from source import Transects
+    if metadata.get(Transects.KEY):
+        metadata[Transects.KEY] = Transects.transformed(metadata[Transects.KEY], M)
 
     new_image = Image(rect=[0.0, 0.0, 0.0, 0.0], map_px_to_mm_factor=str(px_size), width=None, height=None,
                       channels=[], id=image.id + suffix, name=image.name + suffix,
