@@ -68,6 +68,7 @@ from source import DemMetrics
 from source import PointsFromRegions
 from source import CarryOver
 from source import Georeference
+from source import Transects
 from source.QtCarryOverWidget import QtCarryOverWidget
 from source.QtCarryOverReview import QtCarryOverReview
 from source.QtImageViewerPlus import QtImageViewerPlus
@@ -91,6 +92,7 @@ from source.QtSampleWidget import QtSampleWidget
 from source.QtPointsFromRegionsWidget import QtPointsFromRegionsWidget
 from source.QtGeoreferencingWidget import QtGeoreferencingWidget
 from source.QtSetGeoreferenceWidget import QtSetGeoreferenceWidget
+from source.QtTransectWidget import QtTransectWidget, exportTransects
 from source.QtGeoPackageExportWidget import QtGeoPackageExportWidget
 from source import GeoExport
 from source.QtTrainingResultsWidget import QtTrainingResultsWidget
@@ -281,6 +283,7 @@ class TagLab(QMainWindow):
         self.points_from_regions_widget = None
         self.georeferencing_tool_widget = None
         self.georeference_widget = None
+        self.transect_widget = None       # DEM > Rugosity Transects (source/QtTransectWidget.py)
         self.scale_widget = None
         self.dictionary_widget = None
         self.working_area_widget = None
@@ -343,7 +346,9 @@ class TagLab(QMainWindow):
         self.btnEditBorder         = self.newButton("edit.png",     "Edit region border",       flatbuttonstyle, self.editBorder)
         self.btnCut                = self.newButton("scissors.png", "Cut region",               flatbuttonstyle, self.cut)
         self.btnMoveRegion         = self.newButton("moveregion.png", "Move region (SHIFT + drag or arrow keys; SPACE re-fits the outline)", flatbuttonstyle, self.moveRegion)
-        self.btnRuler             = self.newButton("ruler.png",    "Measure tool",           flatbuttonstyle, self.ruler)
+        self.btnRuler             = self.newButton("ruler.png",    "Measure and set pixel size", flatbuttonstyle, self.ruler)
+        self.btnChainRuler        = self.newButton("chainruler.png", "Ruler: distances from click to click (with a DEM, also over the surface)", flatbuttonstyle, self.chainRuler)
+        self.btnTransect          = self.newButton("transect.png", "Rugosity transect: a line sampled on the DEM (profile, rugosity, x y z)", flatbuttonstyle, self.transectTool)
 
         # Split blob operation removed from the toolbar
         # self.btnSplitBlob   = self.newButton("split.png",    "Split Blob",            flatbuttonstyle1, self.splitBlob)
@@ -394,6 +399,8 @@ class TagLab(QMainWindow):
         layout_tools.addWidget(self.btnMoveRegion)
         #layout_tools.addWidget(self.btnCreateCrack)
         layout_tools.addWidget(self.btnRuler)
+        layout_tools.addWidget(self.btnChainRuler)
+        layout_tools.addWidget(self.btnTransect)
         layout_tools.addWidget(labelSeparator2) #separator-----------------------------------        
         layout_tools.addWidget(self.btnAutoClassification)
         layout_tools.addWidget(labelSeparator3) #separator-----------------------------------
@@ -468,6 +475,9 @@ class TagLab(QMainWindow):
         self.viewerplus2.updateInfoPanel.connect(self.updatePanelInfo)
         self.viewerplus2.mouseMoved[float, float].connect(self.updateMousePos)
         self.viewerplus2.selectionChanged.connect(self.updateEditActions)
+        # a line drawn with the Rugosity transect tool (in either viewer) is shown in the Rugosity Transects window
+        for viewer in (self.viewerplus, self.viewerplus2):
+            viewer.tools.tools["TRANSECT"].transectAdded[str].connect(self.transectAdded)
         self.viewerplus2.selectionReset.connect(self.resetPanelInfo)
 
         self.viewerplus.newSelection.connect(self.showMatch)
@@ -778,6 +788,7 @@ class TagLab(QMainWindow):
             "tool_ritm": self.ritm, "tool_freehand": self.freehandSegmentation, "tool_assign": self.assign,
             "tool_editborder": self.editBorder, "tool_cut": self.cut, "tool_crack": self.createCrack,
             "tool_ruler": self.ruler, "classifier": self.selectClassifier, "tool_moveregion": self.moveRegion,
+            "tool_chainruler": self.chainRuler, "tool_transect": self.transectTool,
             "tool_point": self.placeAnnPoint, "tool_watershed": self.watershedSegmentation,
             "tool_saminteractive": self.saminteractive, "tool_sam": self.sam, "tool_match": self.matchTool}
         # the region actions are disabled when no region is selected (updateEditActions): their key then reaches
@@ -1553,12 +1564,24 @@ class TagLab(QMainWindow):
         switchAct.setStatusTip("Switch between the image and the DEM")
         switchAct.triggered.connect(self.switch)
 
+        rugosityTransectsAct = QAction("Rugosity Transects...", self)
+        rugosityTransectsAct.setStatusTip("Draw straight lines on the map and get their DEM profile, rugosity and x, y, z values")
+        rugosityTransectsAct.triggered.connect(self.openRugosityTransects)
+
+        exportTransectsAct = QAction("Export Rugosity Transects (CSV)", self)
+        exportTransectsAct.setStatusTip("Export the rugosity transects of every map: one row per line and one row per point")
+        exportTransectsAct.triggered.connect(self.exportRugosityTransects)
+
         self.demmenu = menubar.addMenu("&DEM")
         self.demmenu.setStyleSheet(styleMenu)
         self.demmenu.addAction(switchAct)
         self.demmenu.addAction(calculateSurfaceAreaAct)
         self.demmenu.addAction(calculateDemMetricsAct)
         self.demmenu.addAction(exportPlotMetricsAct)
+        self.demmenu.addSeparator()
+        self.demmenu.addAction(rugosityTransectsAct)
+        self.demmenu.addAction(exportTransectsAct)
+        self.demmenu.addSeparator()
         self.demmenu.addAction(exportClippedRasterAct)
 
 
@@ -1756,8 +1779,10 @@ class TagLab(QMainWindow):
                 name=name,
                 acquisition_date=img.acquisition_date,
                 georef_filename=img.georef_filename,
-                # the plot values (DEM metrics) refer to an area of the original map
-                metadata={k: v for k, v in img.metadata.items() if k != DemMetrics.PLOT_METRICS_KEY},
+                # the plot values (DEM metrics) refer to an area of the original map; the rugosity transects are
+                # not moved by the crop (the regions are not either)
+                metadata={k: v for k, v in img.metadata.items()
+                          if k not in (DemMetrics.PLOT_METRICS_KEY, Transects.KEY)},
                 layers=img.layers,
                 grid=img.grid,
                 export_dataset_area=img.export_dataset_area
@@ -2901,6 +2926,7 @@ class TagLab(QMainWindow):
             # update panels accordingly
             #self.updatePanels()
             self.updateMapViewer()
+            self.updateTransectWidget()
 
     def updateImageSelectionMenu(self):
 
@@ -3118,6 +3144,7 @@ class TagLab(QMainWindow):
         self.closeCarryOverReview()
         self.carryover_reasons = {}
         self.closeGeoreferenceMap()
+        self.closeTransectWidget()
 
         self.viewerplus.clear()
         self.viewerplus2.clear()
@@ -3172,6 +3199,8 @@ class TagLab(QMainWindow):
         self.btnBricksSegmentation.setChecked(False)
         self.btnRows.setChecked(False)
         self.btnRuler.setChecked(False)
+        self.btnChainRuler.setChecked(False)
+        self.btnTransect.setChecked(False)
         self.btnCreateCrack.setChecked(False)
         self.btnFourClicks.setChecked(False)
         self.btnRitm.setChecked(False)
@@ -3203,6 +3232,8 @@ class TagLab(QMainWindow):
             # "BRICKS"       : ["Bricks",        self.btnBricksSegmentation],
             "ROWS"         : ["Rows"         , self.btnRows],
             "RULER"        : ["Ruler"        , self.btnRuler],
+            "CHAINRULER"   : ["Chain Ruler"  , self.btnChainRuler],
+            "TRANSECT"     : ["Transect"     , self.btnTransect],
             "FOURCLICKS"   : ["4-click"      , self.btnFourClicks],
             "MATCH"        : ["Match"        , self.btnMatch],
             "RITM"         : ["Ritm"         , self.btnRitm],
@@ -3334,6 +3365,106 @@ class TagLab(QMainWindow):
         self.scale_widget.close()
         self.scale_widget = None
         self.setTool("MOVE")
+
+    @pyqtSlot()
+    def chainRuler(self):
+        """
+        The Ruler (source/tools/ChainRuler.py): SHIFT + click adds a point, each segment shows its length and the last
+        point the total; with a DEM also the distance over the surface and the height change.
+        """
+        self.setTool("CHAINRULER")
+
+    @pyqtSlot()
+    def transectTool(self):
+        """
+        The Rugosity transect tool (source/tools/Transect.py): SHIFT + click the start and the end of a line. The
+        Rugosity Transects window opens with it.
+        """
+        self.setTool("TRANSECT")
+        self.openTransectWidget()
+
+    @pyqtSlot()
+    def openRugosityTransects(self):
+        """DEM > Rugosity Transects...: the window and the tool to draw the lines."""
+        if len(self.project.images) == 0:
+            box = QMessageBox()
+            box.setText("Add a map to the project first (Project > Add New Map).")
+            box.exec()
+            return
+        self.transectTool()
+
+    def openTransectWidget(self):
+        if self.transect_widget is not None:
+            self.transect_widget.raise_()
+            self.transect_widget.activateWindow()
+            self.updateTransectWidget()
+            return
+        self.transect_widget = QtTransectWidget(self.project, self.taglab_dir, parent=self)
+        self.transect_widget.closed.connect(self.transectWidgetClosed)
+        self.transect_widget.selectionChanged[str].connect(self.transectSelected)
+        self.transect_widget.transectsChanged.connect(self.transectsEdited)
+        self.updateTransectWidget()
+        self.transect_widget.show()
+
+    @pyqtSlot()
+    def transectWidgetClosed(self):
+        self.transect_widget = None
+
+    def closeTransectWidget(self):
+        if self.transect_widget is not None:
+            widget = self.transect_widget
+            self.transect_widget = None
+            widget.close()
+
+    def updateTransectWidget(self):
+        """The Rugosity Transects window shows the lines of the map in the active viewer."""
+        if self.transect_widget is None:
+            return
+        image = self.activeviewer.image if self.activeviewer is not None else None
+        self.transect_widget.setMap(image)
+
+    @pyqtSlot(str)
+    def transectAdded(self, name):
+        """A line was drawn with the Rugosity transect tool: show it in the window."""
+        if self.transect_widget is None:
+            self.openTransectWidget()
+        else:
+            self.updateTransectWidget()
+        self.transect_widget.refresh(select=name)
+
+    @pyqtSlot(str)
+    def transectSelected(self, name):
+        if self.transect_widget is None:
+            return
+        for viewer in (self.viewerplus, self.viewerplus2):
+            if viewer.image is not None and viewer.image is self.transect_widget.image:
+                viewer.tools.tools["TRANSECT"].setSelected(name if name else None)
+
+    @pyqtSlot()
+    def transectsEdited(self):
+        """A line was renamed, deleted or got another number of points: draw the lines again."""
+        for viewer in (self.viewerplus, self.viewerplus2):
+            viewer.tools.tools["TRANSECT"].redraw()
+
+    @pyqtSlot()
+    def exportRugosityTransects(self):
+        """DEM > Export Rugosity Transects (CSV): the lines of every map, two files."""
+        if self.project is None or len(self.project.images) == 0:
+            return
+        if not any(Transects.transectsOf(img) for img in self.project.images):
+            box = QMessageBox(self)
+            box.setWindowTitle(self.TAGLAB_VERSION)
+            box.setText("No rugosity transects yet: draw them with DEM > Rugosity Transects...")
+            box.exec()
+            return
+        folder = os.path.dirname(self.project.filename) if self.project.filename else self.taglab_dir
+        filename, _ = QFileDialog.getSaveFileName(self, "Export Rugosity Transects",
+                                                  os.path.join(folder, "rugosity_transects.csv"), "CSV (*.csv)")
+        if not filename:
+            return
+        if not filename.lower().endswith(".csv"):
+            filename += ".csv"
+        exportTransects(self, filename, list(self.project.images), self.taglab_dir)
 
     @pyqtSlot()
     def fourClicks(self):
@@ -4983,6 +5114,9 @@ class TagLab(QMainWindow):
 
         self.labels_widget.setLabels(self.project, image)
 
+        # the Rugosity Transects window follows the map of the active viewer
+        self.updateTransectWidget()
+
         # update layers
         if self.split_screen_flag is False:
             self.layers_widget.setProject(self.project)
@@ -5054,7 +5188,8 @@ class TagLab(QMainWindow):
     def updateToolStatus(self):
 
         for button in [self.btnMove, self.btnPoint, self.btnAssign, self.btnEditBorder, self.btnCut, self.btnMoveRegion, self.btnFreehand,
-                       self.btnCreateCrack, self.btnWatershed, self.btnBricksSegmentation, self.btnRows, self.btnRuler, self.btnFourClicks,
+                       self.btnCreateCrack, self.btnWatershed, self.btnBricksSegmentation, self.btnRows, self.btnRuler,
+                       self.btnChainRuler, self.btnTransect, self.btnFourClicks,
                        self.btnRitm,self.btnSam, self.btnAutoClassification, self.btnCreateGrid, self.btnGrid]:
             button.setEnabled(len(self.project.images) > 0)
 

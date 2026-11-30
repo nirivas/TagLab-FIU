@@ -61,6 +61,34 @@ under the same GPL-3 licence. It changes the following.
   - With regions selected, only those colonies are updated.
   - Speed: a 12000 × 12000 pixel DEM takes about 20 s on a laptop CPU.
 
+## Ruler and rugosity transects
+- **Ruler** (new toolbar button with a zig-zag line, under the Measure tool): Shift + click one point after another.
+  Each segment shows its length on the map, and the last point shows the total.
+  - On a map with a DEM, it also shows the distance over the surface (following the DEM at its full resolution) and
+    the height change (Δz), for each segment and for the whole chain. The instructions panel lists the last segments,
+    with the straight 3D distance too.
+  - Ctrl+Z removes the last point, Space ends the chain (the next click starts a new one), Esc clears it.
+  - It never snaps to colonies. The old Measure tool (key 9) is unchanged and is now called "Measure and set pixel
+    size": use it to set the pixel size of a map.
+- **Rugosity transects** (DEM > Rugosity Transects..., or the toolbar button under the Ruler): Shift + click the start
+  of a straight line, then its end. TagLab reads the height of the DEM at evenly spaced points along the line: 100 by
+  default, from 2 to 5000, both ends included.
+  - The window lists the lines of the map with their length, rugosity and relief, and shows the height profile.
+    Change the number of points of the selected line, rename it (double-click its name) or delete it there.
+  - **Rugosity** = length over the surface / straight length (the chain-and-tape index), measured between
+    consecutive points. Fewer points follow the surface less closely and give a lower rugosity, so the window also
+    gives the rugosity at the DEM's resolution (one point per pixel). Compare lines with the same point spacing.
+  - Points without a DEM value are left out, with the steps next to them. The window says how many there are.
+  - **Export CSV** (this map or all maps; also DEM > Export Rugosity Transects (CSV)) writes two files:
+    - one row per line: its ends, length, length over the surface, rugosity (with the chosen points and at the DEM's
+      resolution), lowest and highest point, relief, Δz, and the % of points with a DEM value
+    - `<name>_points.csv`, one row per point: distance along the line, x and y (cm from the top-left corner of the
+      map, and pixels), world X and Y when the map is georeferenced, and z (m)
+  - **Save Chart** saves the profile as PNG, SVG or PDF.
+  - The lines are saved in the project, with their map. When the Alignment Tool replaces a map, they move with it.
+    Like points, they are not on the undo list.
+- Neither tool has a key by default: give them one in File > Keyboard and Mouse Shortcuts.
+
 ## AI training and classification
 - **Training dataset export:** the "Biologically-inspired" split works (it crashed before). It picks the validation
   and test areas correctly, and it is much faster on large maps.
@@ -478,6 +506,10 @@ Moves colonies that are in the wrong place, for example after Carry Regions Over
   text: don't edit it on GitHub, the changes would be lost at the next update.
 - The screenshots use TagLab's official sample projects; the menus, keys and toolbar tables are read from TagLab
   itself.
+- **Version 1.1** adds section 6.5, *Working with ArcGIS Pro*: georeferencing maps in TagLab, the GeoPackage export
+  and the ArcGIS Pro toolbox.
+- **Version 1.2** adds sections 7.6 *Rugosity transects* and 7.7 *The Ruler* (with cards in the quick reference).
+  The old Ruler is now called the Measure tool in both manuals.
 
 ## Dictionaries
 - **`spongenursery.json`** (in the main folder, next to `FDEP.json`): the sponge nursery labels.
