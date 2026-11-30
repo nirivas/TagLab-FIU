@@ -180,7 +180,6 @@ def evaluateNetwork(dataset, dataloader, loss_to_use, CEloss, w_for_GDL, tversky
         for k, data in enumerate(dataloader):
 
             batch_images, labels_batch, names = data['image'], data['labels'], data['name']
-            print(names)
 
             if USE_CUDA:
                 batch_images = batch_images.to(device)
